@@ -21,8 +21,8 @@ func writeInstalledBrick(t *testing.T, bricksDir *paths.Path, folder, config str
 	dir := bricksDir.Join(folder)
 	require.NoError(t, dir.MkdirAll())
 	if config != "" {
-		// The brick is in src/<name>/, where <name> is the folder above the version.
-		srcDir := dir.Join(releaseSrcDir, dir.Parent().Base())
+		// The brick is in src/<namespace>/<name>/, the two folders above the version.
+		srcDir := dir.Join(releaseSrcDir, dir.Parent().Parent().Base(), dir.Parent().Base())
 		require.NoError(t, srcDir.MkdirAll())
 		require.NoError(t, srcDir.Join(brickConfigFileName).WriteFile([]byte(config)))
 	}
@@ -52,6 +52,10 @@ func TestInstalledBricks(t *testing.T) {
 	write("acme/camera@1.0.0", "id: acme:camera\n")       // old layout
 	write("acme/Camera/1.0.0", "id: acme:Camera\n")       // invalid name
 	write(".install-123/x/1.0.0", "id: .install-123:x\n") // temporary folder
+	// The brick is in src/<name>/, without the folder of the namespace: skipped.
+	flatDir := bricksDir.Join("acme", "flat", "1.0.0", releaseSrcDir, "flat")
+	require.NoError(t, flatDir.MkdirAll())
+	require.NoError(t, flatDir.Join(brickConfigFileName).WriteFile([]byte("id: acme:flat\n")))
 
 	installed := (&BricksIndex{}).WithInstalledBricks(bricksDir).installedBricks()
 	got := make([]string, 0, len(installed))
@@ -64,8 +68,8 @@ func TestInstalledBricks(t *testing.T) {
 		"acme:camera@1.10.0,1.2.0 Camera",
 	}, got)
 	audioDir := bricksDir.Join("acme", "audio", "1.0.0")
-	require.Equal(t, audioDir.Join("src", "audio").String(), installed[0].FullPath.String())
-	require.Equal(t, audioDir.Join("src", "audio", "README.md").String(), installed[0].ReadmeFile.String())
+	require.Equal(t, audioDir.Join("src", "acme", "audio").String(), installed[0].FullPath.String())
+	require.Equal(t, audioDir.Join("src", "acme", "audio", "README.md").String(), installed[0].ReadmeFile.String())
 	require.Equal(t, audioDir.Join("examples").String(), installed[0].ExamplesPath.String())
 	require.Equal(t, audioDir.Join("docs", "API.md").String(), installed[0].DocsAPIPath.String())
 

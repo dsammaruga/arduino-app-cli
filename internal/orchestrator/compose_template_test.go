@@ -7,6 +7,7 @@ package orchestrator
 
 import (
 	"fmt"
+	"path"
 	"strings"
 	"testing"
 
@@ -22,10 +23,31 @@ import (
 	"github.com/arduino/arduino-app-cli/internal/platform"
 )
 
+func TestThirdPartyBrickTarget(t *testing.T) {
+	// The package is mounted as <namespace>/<name>, in a folder of its own: two bricks with the
+	// same name, or of the same namespace, never share a folder.
+	camera, err := thirdPartyBrickTarget("acme:camera")
+	require.NoError(t, err)
+	require.Equal(t, "/opt/third-party-bricks/bfdeb4ac/acme/camera", camera)
+
+	sameName, err := thirdPartyBrickTarget("other:camera")
+	require.NoError(t, err)
+	require.True(t, strings.HasSuffix(sameName, "/other/camera"), sameName)
+	require.NotEqual(t, path.Dir(path.Dir(camera)), path.Dir(path.Dir(sameName)))
+
+	sameNamespace, err := thirdPartyBrickTarget("acme:mic")
+	require.NoError(t, err)
+	require.True(t, strings.HasSuffix(sameNamespace, "/acme/mic"), sameNamespace)
+	require.NotEqual(t, path.Dir(path.Dir(camera)), path.Dir(path.Dir(sameNamespace)))
+
+	_, err = thirdPartyBrickTarget("camera")
+	require.Error(t, err)
+}
+
 func TestComposeTemplateMountsThirdPartyBricks(t *testing.T) {
 	cfg := setTestOrchestratorConfig(t)
 	bricksDir := cfg.BricksDir()
-	brickDir := bricksDir.Join("acme", "camera", "1.0.0", "src", "camera")
+	brickDir := bricksDir.Join("acme", "camera", "1.0.0", "src", "acme", "camera")
 	require.NoError(t, brickDir.MkdirAll())
 	require.NoError(t, brickDir.Join("brick_config.yaml").WriteFile([]byte("id: acme:camera\nname: Camera\n")))
 
@@ -60,8 +82,8 @@ func TestComposeTemplateMountsThirdPartyBricks(t *testing.T) {
 	// The source is answered on the board the app runs on, as a release does not ship the brick.
 	require.Equal(t, []any{map[string]any{
 		"type":   "bind",
-		"source": "${THIRD_PARTY_BRICKS_PATH}/acme/camera/1.0.0/src/camera",
-		"target": "/opt/third-party-bricks/bfdeb4ac/camera",
+		"source": "${THIRD_PARTY_BRICKS_PATH}/acme/camera/1.0.0/src/acme/camera",
+		"target": "/opt/third-party-bricks/bfdeb4ac/acme/camera",
 		"bind":   map[string]any{"create_host_path": false},
 	}}, brickMounts)
 
@@ -172,7 +194,7 @@ func TestFrozenComposeIncludes(t *testing.T) {
 	require.NoError(t, assetCompose.Parent().MkdirAll())
 	require.NoError(t, assetCompose.WriteFile(compose))
 
-	thirdPartyCompose := cfg.BricksDir().Join("acme", "camera", "1.0.0", "src", "camera", "brick_compose.yaml")
+	thirdPartyCompose := cfg.BricksDir().Join("acme", "camera", "1.0.0", "src", "acme", "camera", "brick_compose.yaml")
 	require.NoError(t, thirdPartyCompose.Parent().MkdirAll())
 	require.NoError(t, thirdPartyCompose.WriteFile(compose))
 
@@ -198,7 +220,7 @@ func TestFrozenComposeIncludes(t *testing.T) {
 	assert.Equal(t, []composeInclude{
 		{Path: "compose/compose/arduino/asset_brick/brick_compose.yaml"},
 		// An installed brick is copied apart from the app, and its relative paths stay in its folder.
-		{Path: "compose/third-party-bricks/acme/camera/1.0.0/src/camera/brick_compose.yaml", ProjectDirectory: "${THIRD_PARTY_BRICKS_PATH}/acme/camera/1.0.0/src/camera"},
+		{Path: "compose/third-party-bricks/acme/camera/1.0.0/src/acme/camera/brick_compose.yaml", ProjectDirectory: "${THIRD_PARTY_BRICKS_PATH}/acme/camera/1.0.0/src/acme/camera"},
 		{Path: "compose/bricks/local_brick/brick_compose.yaml", ProjectDirectory: "${APP_HOME}/bricks/local_brick"},
 		{Path: "compose/bricks/a/nested_brick/brick_compose.yaml", ProjectDirectory: "${APP_HOME}/bricks/a/nested_brick"},
 		{Path: "compose/bricks/b/nested_brick/brick_compose.yaml", ProjectDirectory: "${APP_HOME}/bricks/b/nested_brick"},

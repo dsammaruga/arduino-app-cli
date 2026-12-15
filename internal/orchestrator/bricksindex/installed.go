@@ -234,9 +234,10 @@ const (
 	releaseExamplesDir = "examples"
 )
 
-// loadInstalledBrick loads the release in brickDir
+// loadInstalledBrick loads the release in brickDir. The brick is in src/<namespace>/<name>,
+// the path of the Python package apps import.
 func loadInstalledBrick(platform platform.Platform, brickDir *paths.Path, namespace, name string) (Brick, error) {
-	brick, err := LoadBrickDir(platform, brickDir.Join(releaseSrcDir, name))
+	brick, err := LoadBrickDir(platform, brickDir.Join(releaseSrcDir, namespace, name))
 	if err != nil {
 		return Brick{}, err
 	}
